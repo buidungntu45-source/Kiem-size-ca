@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống Quản lý Kiểm Size & Fillet Chuyên Nghiệp</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #f8fafc; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .input-focus { @apply focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all; }
+        .animate-in { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .modal-overlay { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(8px); }
+        
+        .tab-btn.active { @apply bg-slate-900 text-white shadow-lg; }
+        .tab-btn.inactive { @apply bg-slate-100 text-slate-400 hover:bg-slate-200; }
+
+        @media print {
+            @page { size: A4 portrait; margin: 10mm; }
+            .no-print { display: none !important; }
+            body { background: white; padding: 0; margin: 0; }
+            #reportModal { 
+                position: absolute; top: 0; left: 0; width: 100%; height: auto;
+                display: block !important; z-index: 9999;
+            }
+            .modal-overlay { display: none; }
+            .bg-white { background-color: white !important; }
+            .bg-slate-50, .bg-indigo-50 { background-color: #f8fafc !important; border-color: #e2e8f0 !important; }
+            .rounded-[2rem], .rounded-3xl { border-radius: 0.75rem !important; }
+            .shadow-2xl, .shadow-xl, .shadow-sm { box-shadow: none !important; }
+            .border { border: 1px solid #e2e8f0 !important; }
+            .modal-content-wrapper { max-height: none !important; overflow: visible !important; }
+            .text-blue-600 { color: #2563eb !important; }
+            .text-indigo-600 { color: #4f46e5 !important; }
+            .text-emerald-600 { color: #059669 !important; }
+            .text-orange-600 { color: #ea580c !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen pb-10">
+
+    <!-- LOGIN OVERLAY -->
+    <div id="loginOverlay" class="fixed inset-0 z-[500] bg-slate-900 flex items-center justify-center">
+        <!-- Lớp loading trong lúc fetch dữ liệu -->
+        <div id="loginLoading" class="absolute inset-0 bg-slate-900 flex flex-col items-center justify-center z-10 transition-opacity duration-500">
+            <i class="fas fa-spinner fa-spin text-4xl text-blue-500 mb-4"></i>
+            <p class="text-slate-400 font-bold uppercase tracking-widest text-sm">Đang kết nối Database...</p>
+        </div>
+        
+        <div class="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-sm relative z-0 animate-in border border-slate-200">
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-blue-100">
+                    <i class="fas fa-shield-alt text-3xl"></i>
+                </div>
+                <h2 class="text-2xl font-black text-slate-800 uppercase tracking-tight">Đăng Nhập</h2>
+                <p class="text-[10px] font-bold text-slate-400 mt-2 uppercase tracking-widest">Hệ thống Quản lý Chất lượng</p>
+            </div>
+            <form onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Tài khoản</label>
+                    <input id="loginUsername" type="text" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all" required placeholder="Nhập tên đăng nhập...">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Mật khẩu</label>
+                    <input id="loginPassword" type="password" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all" required placeholder="Nhập mật khẩu...">
+                </div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-xl font-black transition-all active:scale-95 shadow-lg mt-2">
+                    XÁC NHẬN ĐĂNG NHẬP
+                </button>
+                <p class="text-center text-[10px] text-slate-400 font-medium mt-4">Tài khoản mặc định: admin / 123</p>
+            </form>
+        </div>
+    </div>
+
+    <!-- MAIN APP CONTAINER -->
+    <div id="appContainer" class="hidden">
+        <!-- Header -->
+        <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-2xl border-b border-slate-800 no-print">
+            <div class="max-w-[1440px] mx-auto px-4 py-3 flex flex-col md:flex-row justify-between items-center gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="bg-gradient-to-br from-blue-500 to-indigo-700 p-2.5 rounded-xl shadow-lg border border-blue-400/20">
+                        <i class="fas fa-microscope fa-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-black uppercase tracking-tight leading-none">Fish quality analysis</h1>
+                        <p class="text-[10px] text-blue-400 font-bold uppercase tracking-widest mt-1">Kiểm soát Chất lượng & Size Cá DU3.2</p>
+                    </div>
+                </div>
+                <div class="flex gap-2 w-full md:w-auto items-center">
+                    <!-- User Info & Admin Controls -->
+                    <div class="hidden md:block text-right mr-2 border-r border-slate-700 pr-4">
+                        <p id="currentUserName" class="text-xs font-black text-white"></p>
+                        <p id="currentUserRole" class="text-[9px] font-bold text-emerald-400 uppercase tracking-widest"></p>
+                    </div>
+
+                    <!-- Nút quản lý (chỉ hiện với admin) -->
+                    <button id="btnManageUsers" onclick="openManageUsers()" class="hidden md:flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-white w-10 h-10 md:w-auto md:px-4 rounded-xl font-bold transition-all shadow-lg active:scale-95 text-xs" title="Quản lý Người dùng">
+                        <i class="fas fa-users-cog"></i> <span class="hidden md:inline">QUẢN LÝ TÀI KHOẢN</span>
+                    </button>
+                    
+                    <button id="btnSaveCloud" onclick="handleSaveCloud()" class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold transition-all shadow-lg active:scale-95 text-xs">
+                        <i class="fas fa-cloud-upload-alt"></i> <span class="hidden md:inline">LƯU HỆ THỐNG</span>
+                    </button>
+                    <button onclick="exportToExcel()" class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold transition-all shadow-lg active:scale-95 text-xs">
+                        <i class="fas fa-file-excel"></i> <span class="hidden md:inline">XUẤT EXCEL</span>
+                    </button>
+                    <!-- Nút Đăng xuất -->
+                    <button onclick="handleLogout()" class="flex items-center justify-center w-10 h-10 bg-red-500/20 hover:bg-red-500 text-red-500 hover:text-white rounded-xl transition-all shadow-lg active:scale-95 ml-1" title="Đăng xuất">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-[1440px] mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 no-print">
+            <!-- CỘT NHẬP LIỆU -->
+            <div class="lg:col-span-4 space-y-6">
+                <!-- Thông tin kiểm tra -->
+                <section class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200">
+                    <h2 class="text-[11px] font-black uppercase text-slate-400 mb-4 flex items-center gap-2">
+                        <i class="fas fa-id-card text-blue-500"></i> Thông tin kiểm tra
+                    </h2>
+                    <div class="space-y-3">
+                        <div class="relative group">
+                            <i class="fas fa-user-circle absolute left-3 top-3.5 text-slate-400 text-xs transition-colors group-focus-within:text-blue-500"></i>
+                            <input id="staffName" type="text" placeholder="Nhân viên lấy mẫu..." class="w-full pl-10 p-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-sm text-slate-600 outline-none" required readonly>
+                        </div>
+                        <div class="relative">
+                            <i class="fas fa-warehouse absolute left-3 top-3.5 text-slate-400 text-xs"></i>
+                            <input id="ownerName" type="text" placeholder="Tên chủ ao..." class="w-full pl-10 p-3 bg-slate-50 border border-slate-100 rounded-xl font-bold text-sm input-focus">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <input id="pondCode" type="text" placeholder="Mã ao" class="p-3 bg-slate-50 border border-slate-100 rounded-xl font-bold text-sm input-focus uppercase">
+                            <input id="address" type="text" placeholder="Khu vực" class="p-3 bg-slate-50 border border-slate-100 rounded-xl font-bold text-sm input-focus">
+                        </div>
+                        <div class="relative group">
+                            <i class="fas fa-weight-hanging absolute left-3 top-3.5 text-slate-400 text-xs"></i>
+                            <input id="pondYield" type="number" step="0.1" placeholder="Sản lượng cá trong ao (tấn)..." class="w-full pl-10 p-3 bg-slate-50 border border-slate-100 rounded-xl font-bold text-sm input-focus">
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Nhập trọng lượng -->
+                <section class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200 relative overflow-hidden">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-[11px] font-black uppercase text-slate-400 flex items-center gap-2">
+                            <i class="fas fa-balance-scale text-blue-500"></i> Nhập trọng lượng (g)
+                        </h2>
+                        <div class="flex bg-slate-100 p-1 rounded-lg">
+                            <button id="tabDetail" onclick="switchInputMode('detail')" class="tab-btn active px-3 py-1 rounded-md text-[10px] font-black transition-all">NHẬP TỪNG CON</button>
+                            <button id="tabQuick" onclick="switchInputMode('quick')" class="tab-btn inactive px-3 py-1 rounded-md text-[10px] font-black transition-all ml-1">NHẬP NHANH</button>
+                        </div>
+                    </div>
+                    
+                    <div class="space-y-4">
+                        <!-- Chế độ nhập chi tiết -->
+                        <div id="modeDetail" class="space-y-4">
+                            <div class="relative">
+                                <input id="weightInput" type="number" placeholder="000" class="w-full p-5 bg-slate-900 border-2 border-slate-800 rounded-2xl text-4xl font-black text-center text-blue-400 outline-none focus:border-blue-500 transition-all shadow-inner">
+                                <span class="absolute right-6 top-1/2 -translate-y-1/2 font-black text-slate-700 text-xl">g</span>
+                            </div>
+                            <button onclick="addSample()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-2xl font-black transition-all active:scale-95 shadow-xl flex items-center justify-center gap-3">
+                                <i class="fas fa-plus"></i> THÊM MẪU
+                            </button>
+                        </div>
+
+                        <!-- Chế độ nhập nhanh -->
+                        <div id="modeQuick" class="hidden space-y-3 animate-in">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 shadow-inner">
+                                    <label class="block text-[9px] font-black text-blue-500 uppercase mb-1">Khối lượng mẫu (g)</label>
+                                    <input id="quickTotalWeight" type="number" placeholder="VD: 5000" class="w-full bg-transparent text-lg font-black text-slate-800 outline-none">
+                                </div>
+                                <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 shadow-inner">
+                                    <label class="block text-[9px] font-black text-blue-500 uppercase mb-1">Số mẫu (con)</label>
+                                    <input id="quickTotalCount" type="number" placeholder="VD: 10" class="w-full bg-transparent text-lg font-black text-slate-800 outline-none">
+                                </div>
+                            </div>
+                            <button onclick="addQuickSample()" class="w-full bg-slate-800 hover:bg-slate-900 text-white py-4 rounded-2xl font-black transition-all active:scale-95 shadow-lg flex items-center justify-center gap-3">
+                                <i class="fas fa-check-circle"></i> XÁC NHẬN NHẬP NHANH
+                            </button>
+                        </div>
+
+                        <div id="sampleList" class="max-h-48 overflow-y-auto bg-slate-50 rounded-2xl p-2 space-y-2 border shadow-inner custom-scroll mt-4">
+                            <div class="py-12 text-center text-slate-300 italic text-[10px] uppercase font-bold tracking-widest">Chưa có dữ liệu mẫu</div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Cảm quan & Lượng mồi -->
+                <section class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200">
+                    <div class="flex justify-between items-center mb-5">
+                        <h2 class="text-[11px] font-black uppercase text-slate-400 flex items-center gap-2">
+                            <i class="fas fa-vial text-blue-500"></i> Đánh giá cảm quan & Khấu trừ
+                        </h2>
+                        <span class="text-[10px] font-black text-slate-400">TỔNG MIẾNG: <span id="totalFilletPieces" class="text-blue-600">0</span></span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 mb-4">
+                        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 shadow-inner">
+                            <label class="block text-[9px] font-black text-indigo-500 uppercase mb-1">Lượng mồi (g)</label>
+                            <input id="foodWeight" type="number" oninput="updateUI()" placeholder="0" class="w-full bg-transparent text-lg font-black text-indigo-900 outline-none">
+                        </div>
+                        <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
+                            <label class="block text-[9px] font-black text-slate-400 uppercase mb-1">Định mức Fillet</label>
+                            <input id="filletRatio" type="number" step="0.01" placeholder="0.0" class="w-full bg-transparent text-lg font-black text-slate-800 outline-none">
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-2 mb-4">
+                        <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
+                            <span class="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Trắng</span>
+                            <input type="number" data-color="white" onchange="updateFilletStats()" class="fillet-input w-full bg-slate-50 p-2 rounded-xl text-center font-black" value="0">
+                        </div>
+                        <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
+                            <span class="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Hồng Trắng</span>
+                            <input type="number" data-color="whitePink" onchange="updateFilletStats()" class="fillet-input w-full bg-slate-50 p-2 rounded-xl text-center font-black" value="0">
+                        </div>
+                        <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
+                            <span class="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Hồng</span>
+                            <input type="number" data-color="pink" onchange="updateFilletStats()" class="fillet-input w-full bg-slate-50 p-2 rounded-xl text-center font-black" value="0">
+                        </div>
+                        <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
+                            <span class="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Vàng</span>
+                            <input type="number" data-color="yellow" onchange="updateFilletStats()" class="fillet-input w-full bg-slate-50 p-2 rounded-xl text-center font-black" value="0">
+                        </div>
+                    </div>
+                    <div class="relative group">
+                        <textarea id="filletNote" rows="2" placeholder="Ghi chú cảm quan..." class="w-full p-3 bg-slate-50 border border-slate-100 rounded-xl font-medium text-xs input-focus resize-none"></textarea>
+                    </div>
+                </section>
+            </div>
+
+            <!-- CỘT HIỂN THỊ DỮ LIỆU -->
+            <div class="lg:col-span-8 space-y-6">
+                <!-- Stats -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm">
+                        <p class="text-[10px] font-black text-slate-400 uppercase mb-2">Tổng mẫu</p>
+                        <h3 id="statCount" class="text-3xl font-black text-slate-900">0</h3>
+                    </div>
+                    <div class="bg-indigo-600 p-5 rounded-3xl shadow-xl text-white relative overflow-hidden">
+                        <p class="text-[10px] font-black text-indigo-100 uppercase mb-2">Size TB (Sau trừ mồi)</p>
+                        <h3 id="statAvg" class="text-3xl font-black">0</h3>
+                        <i class="fas fa-utensils absolute -right-2 -bottom-2 text-indigo-500/30 text-5xl"></i>
+                    </div>
+                    <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm">
+                        <p class="text-[10px] font-black text-slate-400 uppercase mb-2">Tổng Kg Mẫu</p>
+                        <h3 id="statWeight" class="text-3xl font-black text-slate-900">0.0</h3>
+                    </div>
+                    <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm">
+                        <p class="text-[10px] font-black text-slate-400 uppercase mb-2">Màu chủ đạo</p>
+                        <div class="flex items-center gap-2">
+                            <div id="statColor" class="w-6 h-6 rounded-full bg-slate-100"></div>
+                            <span id="statColorLabel" class="text-[10px] font-black uppercase text-slate-500">---</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bảng Phân Tích -->
+                <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+                    <div class="bg-slate-900 px-6 py-4 text-white flex justify-between items-center">
+                        <h2 class="text-xs font-black uppercase tracking-widest">Phân bổ trọng lượng (Tính theo Tỷ trọng Khối lượng)</h2>
+                    </div>
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-50 border-b">
+                            <tr class="text-[10px] font-black text-slate-400 uppercase">
+                                <th class="p-4 text-left">Dải Trọng Lượng</th>
+                                <th class="p-4 text-center">Số lượng (Con)</th>
+                                <th class="p-4 text-right">Khối lượng (Kg)</th>
+                                <th class="p-4 text-right">Tỷ lệ theo KL (%)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="analysisTable" class="divide-y divide-slate-100">
+                            <tr><td colspan="4" class="p-10 text-center text-slate-300 italic">Chưa có dữ liệu...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Lịch sử -->
+                <section class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-5 bg-slate-50 border-b">
+                        <h2 class="text-[11px] font-black uppercase text-slate-500 flex items-center gap-2">
+                            <i class="fas fa-database text-blue-500"></i> Lịch sử báo cáo Cloud
+                        </h2>
+                    </div>
+                    <div id="historyList" class="divide-y divide-slate-50 max-h-[500px] overflow-y-auto custom-scroll">
+                        <div class="p-20 text-center text-slate-300 italic text-xs">Đang tải dữ liệu...</div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div> <!-- END APP CONTAINER -->
+
+    <!-- Modal Chi Tiết Báo Cáo -->
+    <div id="reportModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4">
+        <div class="modal-overlay absolute inset-0 no-print" onclick="closeModal()"></div>
+        <div class="bg-white w-full max-w-5xl max-h-[95vh] rounded-[2rem] shadow-2xl relative z-10 overflow-hidden flex flex-col animate-in border border-slate-200 no-print-radius">
+            <div class="bg-white border-b p-6 flex justify-between items-center no-print">
+                <div class="flex items-center gap-3">
+                    <div class="bg-blue-600 text-white w-10 h-10 rounded-xl flex items-center justify-center shadow-lg">
+                        <i class="fas fa-file-invoice"></i>
+                    </div>
+                    <h3 class="text-lg font-black uppercase text-slate-800 tracking-tight">Chi Tiết Phiếu Kiểm Tra</h3>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="window.print()" class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 flex items-center justify-center transition-all">
+                        <i class="fas fa-print"></i>
+                    </button>
+                    <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 flex items-center justify-center transition-all">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="modalContent" class="modal-content-wrapper flex-1 overflow-y-auto p-6 md:p-10 space-y-8 custom-scroll bg-white"></div>
+            <div class="p-6 bg-slate-50 border-t flex flex-col md:flex-row gap-4 justify-between no-print">
+                <button onclick="loadReportFromModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-2xl font-black text-xs uppercase shadow-lg transition-all active:scale-95">
+                    <i class="fas fa-edit mr-2"></i> Chỉnh sửa báo cáo này
+                </button>
+                <button onclick="closeModal()" class="px-6 py-3 font-bold text-xs uppercase text-slate-400 hover:text-slate-600">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Quản Lý User -->
+    <div id="userManageModal" class="fixed inset-0 z-[150] hidden flex items-center justify-center p-4">
+        <div class="modal-overlay absolute inset-0" onclick="closeManageUsers()"></div>
+        <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-[2rem] shadow-2xl relative z-10 overflow-hidden flex flex-col animate-in">
+            <div class="bg-slate-900 text-white p-6 flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <i class="fas fa-users-cog text-xl text-blue-400"></i>
+                    <h3 class="text-lg font-black uppercase tracking-tight">Quản lý Tài khoản (Admin)</h3>
+                </div>
+                <button onclick="closeManageUsers()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center transition-all">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6 bg-slate-50 flex flex-col md:flex-row gap-6">
+                <!-- Add User Form -->
+                <div class="md:w-1/3 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 h-fit">
+                    <h4 class="text-xs font-black text-slate-800 uppercase mb-4 border-b pb-2">Thêm tài khoản mới</h4>
+                    <form onsubmit="handleAddUser(event)" class="space-y-3">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Tên đăng nhập</label>
+                            <input id="newUsername" type="text" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold focus:border-blue-500 outline-none" required>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Họ và tên nhân viên</label>
+                            <input id="newFullName" type="text" placeholder="VD: Nguyễn Văn A..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold focus:border-blue-500 outline-none" required>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Mật khẩu</label>
+                            <input id="newPassword" type="password" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold focus:border-blue-500 outline-none" required>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Phân quyền</label>
+                            <select id="newRole" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold focus:border-blue-500 outline-none">
+                                <option value="user">User (Nhân viên)</option>
+                                <option value="admin">Admin (Quản trị)</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-lg font-black text-xs uppercase transition-all shadow-md mt-2">
+                            <i class="fas fa-plus mr-1"></i> Tạo Tài Khoản
+                        </button>
+                    </form>
+                </div>
+                <!-- User List -->
+                <div class="md:w-2/3 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-500 uppercase">
+                            <tr>
+                                <th class="p-4">Tài khoản</th>
+                                <th class="p-4">Họ và tên</th>
+                                <th class="p-4 text-center">Vai trò</th>
+                                <th class="p-4 text-right">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="userTableBody" class="divide-y divide-slate-100">
+                            <!-- JS injected -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Generic Confirm Xóa Modal (Dùng chung cho Xóa Report và Xóa User) -->
+    <div id="confirmModal" class="fixed inset-0 z-[200] hidden flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="closeConfirm()"></div>
+        <div class="bg-white rounded-3xl shadow-2xl relative z-10 w-full max-w-sm p-6 text-center animate-in">
+            <div class="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">
+                <i class="fas fa-exclamation-triangle"></i>
+            </div>
+            <h3 class="text-xl font-black text-slate-800 mb-2">Xác nhận xóa?</h3>
+            <p class="text-sm text-slate-500 mb-6 font-medium">Bạn có chắc chắn muốn xóa <span id="confirmCode" class="font-bold text-slate-800"></span> này không?</p>
+            <div class="flex gap-3">
+                <button onclick="closeConfirm()" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl font-bold transition-all">Hủy</button>
+                <button id="btnConfirmDelete" class="flex-1 py-3 bg-red-500 hover:bg-red-600 text-white rounded-xl font-bold transition-all shadow-lg shadow-red-500/30">Xóa</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Container cho Toast Notifications -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Cấu hình linh hoạt cho môi trường Canvas
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'fish-quality-app';
+        
+        const firebaseConfig = {
+            apiKey: "AIzaSyCE1E5ecJPD3jp8kRIC1ltLLLn57oR4Jfw",
+            authDomain: "kiem-size-ca.firebaseapp.com",
+            projectId: "kiem-size-ca",
+            storageBucket: "kiem-size-ca.firebasestorage.app",
+            messagingSenderId: "1043010017102",
+            appId: "1:1043010017102:web:beb30307c37225d5a4f01f"
+        };
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : defaultFirebaseConfig;
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        
+        // Trạng thái Login User App (Khác với Auth ẩn của Firebase)
+        let fbAuthCompleted = false;
+        let appCurrentUser = null; 
+        let appUsersList = [];
+
+        // Custom Toast Notification Function để thay thế alert()
+        window.showToast = (msg, type = 'info') => {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bg = type === 'error' ? 'bg-red-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-800';
+            const icon = type === 'error' ? '<i class="fas fa-exclamation-circle"></i>' : type === 'success' ? '<i class="fas fa-check-circle"></i>' : '<i class="fas fa-info-circle"></i>';
+            
+            toast.className = `${bg} text-white px-5 py-3.5 rounded-2xl shadow-2xl transition-all duration-300 transform translate-y-10 opacity-0 flex items-center gap-3 pointer-events-auto min-w-[250px]`;
+            toast.innerHTML = `${icon} <span class="text-sm font-bold">${msg}</span>`;
+            
+            container.appendChild(toast);
+            
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-10', 'opacity-0');
+            });
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-10', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        };
+
+        // Firebase Auth Init - BẮT BUỘC PHẢI CHẠY TRƯỚC TIÊN
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Lỗi xác thực:", error);
+                showToast("Không thể kết nối cơ sở dữ liệu", "error");
+            }
+        };
+        initAuth();
+
+        // Đường dẫn chuẩn lưu dữ liệu Report và App Users
+        const getReportsCollection = () => collection(db, 'artifacts', appId, 'public', 'data', 'reports');
+        const getUsersCollection = () => collection(db, 'artifacts', appId, 'public', 'data', 'app_users');
+
+        // Logic Đăng Nhập
+        window.handleLogin = (e) => {
+            e.preventDefault();
+            if(!fbAuthCompleted) return showToast("Hệ thống chưa sẵn sàng, vui lòng đợi!", "error");
+            
+            const u = document.getElementById('loginUsername').value.trim();
+            const p = document.getElementById('loginPassword').value.trim();
+            
+            const foundUser = appUsersList.find(x => x.username === u && x.password === p);
+            
+            if (foundUser) {
+                appCurrentUser = foundUser;
+                document.getElementById('loginOverlay').classList.add('hidden');
+                document.getElementById('appContainer').classList.remove('hidden');
+                
+                // Cập nhật UI theo Role
+                document.getElementById('currentUserName').innerText = foundUser.fullName || foundUser.username;
+                document.getElementById('currentUserRole').innerText = foundUser.role;
+                document.getElementById('staffName').value = foundUser.fullName || foundUser.username;
+
+                if(foundUser.role === 'admin') {
+                    document.getElementById('btnManageUsers').classList.remove('hidden');
+                } else {
+                    document.getElementById('btnManageUsers').classList.add('hidden');
+                }
+                
+                showToast(`Xin chào ${foundUser.username}!`, "success");
+            } else {
+                showToast("Sai tài khoản hoặc mật khẩu!", "error");
+            }
+        };
+
+        window.handleLogout = () => {
+            appCurrentUser = null;
+            document.getElementById('loginPassword').value = '';
+            document.getElementById('loginOverlay').classList.remove('hidden');
+            document.getElementById('appContainer').classList.add('hidden');
+            showToast("Đã đăng xuất", "info");
+        };
+
+        // Quản lý Users (Dành cho Admin)
+        window.openManageUsers = () => {
+            if(appCurrentUser?.role !== 'admin') return showToast("Bạn không có quyền truy cập!", "error");
+            document.getElementById('userManageModal').classList.remove('hidden');
+            renderUserTable();
+        };
+        window.closeManageUsers = () => document.getElementById('userManageModal').classList.add('hidden');
+
+        window.handleAddUser = async (e) => {
+            e.preventDefault();
+            const u = document.getElementById('newUsername').value.trim();
+            const f = document.getElementById('newFullName').value.trim();
+            const p = document.getElementById('newPassword').value.trim();
+            const r = document.getElementById('newRole').value;
+
+            if(appUsersList.some(x => x.username.toLowerCase() === u.toLowerCase())) {
+                return showToast("Tên đăng nhập đã tồn tại!", "error");
+            }
+
+            try {
+                await addDoc(getUsersCollection(), {
+                    username: u, fullName: f, password: p, role: r, createdAt: Timestamp.now()
+                });
+                showToast("Thêm tài khoản thành công!", "success");
+                document.getElementById('newUsername').value = '';
+                document.getElementById('newFullName').value = '';
+                document.getElementById('newPassword').value = '';
+            } catch(err) {
+                showToast("Lỗi thêm user: " + err.message, "error");
+            }
+        };
+
+        const renderUserTable = () => {
+            const tbody = document.getElementById('userTableBody');
+            tbody.innerHTML = appUsersList.map(u => `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="p-4 font-bold text-slate-800">${u.username}</td>
+                    <td class="p-4 font-medium text-slate-600">${u.fullName || '---'}</td>
+                    <td class="p-4 text-center">
+                        <span class="px-2 py-1 rounded-md text-[10px] font-black uppercase ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-600'}">${u.role}</span>
+                    </td>
+                    <td class="p-4 text-right">
+                        ${u.id !== appCurrentUser.id ? 
+                          `<button onclick="deleteAppUser('${u.id}', '${u.username}')" class="text-red-400 hover:text-red-600 transition-colors"><i class="fas fa-trash-alt"></i> Xóa</button>` 
+                          : '<span class="text-[10px] text-slate-400 font-bold uppercase">Đang dùng</span>'}
+                    </td>
+                </tr>
+            `).join('');
+        };
+
+
+        // Generic Confirm Delete Action (Cho User và Report)
+        let confirmActionData = null; // { type: 'report'|'user', id: '...' }
+        window.openConfirmModal = (type, id, displayName) => {
+            confirmActionData = { type, id };
+            document.getElementById('confirmCode').innerText = displayName;
+            document.getElementById('confirmModal').classList.remove('hidden');
+        };
+        
+        window.deleteCloudReport = (id, code) => {
+            if (appCurrentUser?.role !== 'admin') {
+                return showToast("Chỉ Admin mới có quyền xóa báo cáo!", "error");
+            }
+            openConfirmModal('report', id, 'Báo cáo ' + (code || 'này'));
+        };
+        window.deleteAppUser = (id, name) => openConfirmModal('user', id, 'Tài khoản ' + name);
+        
+        window.closeConfirm = () => {
+            confirmActionData = null;
+            document.getElementById('confirmModal').classList.add('hidden');
+        };
+
+        document.getElementById('btnConfirmDelete').addEventListener('click', async () => {
+            if(!confirmActionData) return;
+            try {
+                if(confirmActionData.type === 'report') {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'reports', confirmActionData.id));
+                    showToast("Đã xóa báo cáo thành công", "success");
+                } else if(confirmActionData.type === 'user') {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'app_users', confirmActionData.id));
+                    showToast("Đã xóa tài khoản thành công", "success");
+                }
+            } catch (err) {
+                console.error("Delete error:", err);
+                showToast("Lỗi khi xóa: " + err.message, "error");
+            }
+            closeConfirm();
+        });
+
+
+        // Listeners Firestore khi đã Auth thành công
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                fbAuthCompleted = true;
+                
+                // 1. Fetch Danh sách App Users
+                onSnapshot(getUsersCollection(), (snapshot) => {
+                    appUsersList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    
+                    // Nếu rỗng -> Tự tạo tài khoản Admin khởi tạo hệ thống
+                    if(appUsersList.length === 0) {
+                        addDoc(getUsersCollection(), {
+                            username: 'admin', fullName: 'Administrator', password: '123', role: 'admin', createdAt: Timestamp.now()
+                        });
+                    } else {
+                        // Tắt loading màn hình Đăng Nhập
+                        const loading = document.getElementById('loginLoading');
+                        if(loading) loading.classList.add('opacity-0', 'pointer-events-none');
+                    }
+
+                    // Re-render bảng user nếu đang mở
+                    if(!document.getElementById('userManageModal').classList.contains('hidden')) {
+                        renderUserTable();
+                    }
+                }, (err) => showToast("Lỗi đồng bộ tài khoản!", "error"));
+
+                // 2. Fetch Báo Cáo
+                onSnapshot(getReportsCollection(), (snapshot) => {
+                    cloudData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    
+                    cloudData.sort((a, b) => {
+                        const timeA = a.createdAt ? a.createdAt.toMillis() : 0;
+                        const timeB = b.createdAt ? b.createdAt.toMillis() : 0;
+                        return timeB - timeA;
+                    });
+
+                    const list = document.getElementById('historyList');
+                    if (cloudData.length === 0) {
+                        list.innerHTML = '<div class="p-10 text-center text-slate-300">Hệ thống chưa có dữ liệu.</div>';
+                        return;
+                    }
+                    
+                    list.innerHTML = cloudData.map(item => `
+                        <div class="p-5 hover:bg-slate-50 transition-all flex justify-between items-center group">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">${item.pondCode || 'AO'}</span>
+                                    <span class="text-sm font-black text-slate-800">${item.ownerName || 'N/A'}</span>
+                                </div>
+                                <div class="text-[10px] text-slate-400 font-bold mt-1 uppercase">Mồi: ${item.foodWeight || 0}g - ${item.createdAt ? item.createdAt.toDate().toLocaleString('vi-VN') : '---'}</div>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="text-right mr-2">
+                                    <div class="text-xl font-black text-slate-900">${item.avgWeight}g</div>
+                                    <div class="text-[8px] font-black text-slate-300 uppercase">Size TB</div>
+                                </div>
+                                <div class="flex gap-2">
+                                    <button onclick="openReportDetails('${item.id}')" class="w-10 h-10 flex items-center justify-center bg-white border rounded-2xl text-blue-500 hover:bg-blue-500 hover:text-white transition-all shadow-sm">
+                                        <i class="fas fa-eye text-xs"></i>
+                                    </button>
+                                    ${appCurrentUser?.role === 'admin' ? `
+                                    <button onclick="deleteCloudReport('${item.id}', '${item.pondCode || 'QC'}')" class="w-10 h-10 flex items-center justify-center bg-white border rounded-2xl text-red-500 hover:bg-red-500 hover:text-white transition-all shadow-sm">
+                                        <i class="fas fa-trash-alt text-xs"></i>
+                                    </button>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                }, (error) => {
+                    console.error("Firestore error:", error);
+                    showToast("Lỗi đồng bộ dữ liệu báo cáo!", "error");
+                });
+            }
+        });
+
+
+        // === PHẦN LOGIC ỨNG DỤNG CŨ (Nhập liệu, Tính toán) ===
+        let sampleEntries = [];
+        let thresholds = [300, 500, 700, 900, 1100, 1300, 1500];
+        let cloudData = [];
+        let currentModalReportId = null;
+
+        window.switchInputMode = (mode) => {
+            document.getElementById('tabDetail').className = mode === 'detail' ? 'tab-btn active px-3 py-1 rounded-md text-[10px] font-black transition-all' : 'tab-btn inactive px-3 py-1 rounded-md text-[10px] font-black transition-all';
+            document.getElementById('tabQuick').className = mode === 'quick' ? 'tab-btn active px-3 py-1 rounded-md text-[10px] font-black transition-all ml-1' : 'tab-btn inactive px-3 py-1 rounded-md text-[10px] font-black transition-all ml-1';
+            
+            document.getElementById('modeDetail').classList.toggle('hidden', mode !== 'detail');
+            document.getElementById('modeQuick').classList.toggle('hidden', mode !== 'quick');
+        };
+
+        window.addSample = () => {
+            const input = document.getElementById('weightInput');
+            const val = parseFloat(input.value);
+            if (!isNaN(val) && val > 0) {
+                sampleEntries.push({ weight: val, count: 1, avgWeight: val, type: 'single' });
+                input.value = '';
+                input.focus();
+                updateUI();
+            }
+        };
+
+        window.addQuickSample = () => {
+            const totalW = parseFloat(document.getElementById('quickTotalWeight').value);
+            const totalC = parseInt(document.getElementById('quickTotalCount').value);
+
+            if (isNaN(totalW) || isNaN(totalC) || totalW <= 0 || totalC <= 0) {
+                return showToast("Vui lòng nhập khối lượng và số mẫu hợp lệ!", "error");
+            }
+            const avg = totalW / totalC;
+            sampleEntries.push({ weight: totalW, count: totalC, avgWeight: avg, type: 'quick' });
+            
+            document.getElementById('quickTotalWeight').value = '';
+            document.getElementById('quickTotalCount').value = '';
+            updateUI();
+        };
+
+        window.removeEntry = (idx) => {
+            sampleEntries.splice(idx, 1);
+            updateUI();
+        };
+
+        window.updateFilletStats = () => {
+            let total = 0;
+            const inputs = document.querySelectorAll('.fillet-input');
+            let maxVal = -1;
+            let dominantLabel = "---";
+            let dominantColor = "bg-slate-100";
+
+            inputs.forEach(input => {
+                let v = parseInt(input.value) || 0;
+                total += v;
+                if(v > maxVal && v > 0) {
+                    maxVal = v;
+                    const type = input.getAttribute('data-color');
+                    if(type === 'white') { dominantLabel = "TRẮNG"; dominantColor = "bg-white border-slate-200"; }
+                    if(type === 'whitePink') { dominantLabel = "HỒNG TRẮNG"; dominantColor = "bg-pink-100"; }
+                    if(type === 'pink') { dominantLabel = "HỒNG"; dominantColor = "bg-red-400"; }
+                    if(type === 'yellow') { dominantLabel = "VÀNG"; dominantColor = "bg-yellow-400"; }
+                }
+            });
+
+            const totalDisplay = document.getElementById('totalFilletPieces');
+            if (totalDisplay) totalDisplay.innerText = total;
+            
+            const colorBox = document.getElementById('statColor');
+            if (colorBox) colorBox.className = `w-6 h-6 rounded-full ${dominantColor} border-2`;
+            
+            const colorLabel = document.getElementById('statColorLabel');
+            if (colorLabel) colorLabel.innerText = dominantLabel;
+        };
+
+        window.updateUI = () => {
+            const list = document.getElementById('sampleList');
+            if (sampleEntries.length === 0) {
+                list.innerHTML = '<div class="py-12 text-center text-slate-300 italic text-[10px] uppercase font-bold tracking-widest">Chưa có dữ liệu mẫu</div>';
+            } else {
+                list.innerHTML = [...sampleEntries].reverse().map((entry, i) => `
+                    <div class="flex justify-between items-center px-4 py-3 bg-white rounded-2xl shadow-sm border border-slate-100 animate-in">
+                        <div>
+                            <span class="font-black text-slate-800 text-lg">${entry.type === 'single' ? entry.weight + 'g' : Math.round(entry.avgWeight) + 'g (TB)'}</span>
+                            ${entry.type === 'quick' ? `<span class="text-[9px] font-bold text-blue-500 ml-2 uppercase">Nhóm: ${entry.count} con / ${(entry.weight/1000).toFixed(2)}kg</span>` : ''}
+                        </div>
+                        <button onclick="removeEntry(${sampleEntries.length - 1 - i})" class="text-red-300 hover:text-red-500 transition-colors">
+                            <i class="fas fa-times-circle"></i>
+                        </button>
+                    </div>
+                `).join('');
+            }
+            
+            const totalCount = sampleEntries.reduce((a, b) => a + b.count, 0);
+            const weightSum = sampleEntries.reduce((a, b) => a + b.weight, 0);
+            const foodWeight = parseFloat(document.getElementById('foodWeight').value) || 0;
+            
+            let avgWithFood = 0;
+            if (totalCount > 0) {
+                avgWithFood = Math.round((weightSum / totalCount) - foodWeight);
+            }
+
+            document.getElementById('statCount').innerText = totalCount;
+            document.getElementById('statAvg').innerText = avgWithFood > 0 ? avgWithFood : 0;
+            document.getElementById('statWeight').innerText = (weightSum / 1000).toFixed(2);
+            renderAnalysis(sampleEntries, weightSum);
+        };
+
+        const renderAnalysis = (entries, totalWeight) => {
+            const tbody = document.getElementById('analysisTable');
+            if (entries.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="p-10 text-center text-slate-300 italic">Chưa có dữ liệu...</td></tr>';
+                return;
+            }
+            const bins = calculateBins(entries);
+
+            tbody.innerHTML = bins.map(bin => {
+                const weightRatio = totalWeight > 0 ? ((bin.weightSum / totalWeight) * 100) : 0;
+                return `
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="p-4 font-bold text-slate-600">${bin.label}</td>
+                        <td class="p-4 text-center font-bold text-slate-900">${bin.count} con</td>
+                        <td class="p-4 text-right font-medium text-slate-600">${(bin.weightSum / 1000).toFixed(2)} kg</td>
+                        <td class="p-4 text-right">
+                            <span class="bg-blue-100 px-3 py-1 rounded-full font-black text-blue-700">${weightRatio.toFixed(1)}%</span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        const calculateBins = (entries) => {
+            const sorted = [...thresholds].sort((a,b)=>a-b);
+            let bins = [{ label: `Dưới ${sorted[0]}g`, min: 0, max: sorted[0], count: 0, weightSum: 0 }];
+            for (let i = 0; i < sorted.length - 1; i++) {
+                bins.push({ label: `${sorted[i]} - ${sorted[i+1]}g`, min: sorted[i], max: sorted[i+1], count: 0, weightSum: 0 });
+            }
+            bins.push({ label: `Trên ${sorted[sorted.length-1]}g`, min: sorted[sorted.length-1], max: Infinity, count: 0, weightSum: 0 });
+            
+            entries.forEach(entry => {
+                const avg = entry.avgWeight;
+                for (let bin of bins) { 
+                    if (avg >= bin.min && avg < bin.max) { 
+                        bin.count += entry.count; 
+                        bin.weightSum += entry.weight;
+                        break; 
+                    } 
+                }
+            });
+            return bins;
+        };
+
+        window.handleSaveCloud = async () => {
+            const staff = document.getElementById('staffName').value.trim();
+            if (!staff) return showToast("Vui lòng đăng nhập trước khi thao tác!", "error");
+            if (sampleEntries.length === 0) return showToast("Chưa có dữ liệu mẫu cân!", "error");
+
+            const btn = document.getElementById('btnSaveCloud');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span class="hidden md:inline">ĐANG LƯU...</span>';
+
+            const filletData = {};
+            document.querySelectorAll('.fillet-input').forEach(input => {
+                filletData[input.getAttribute('data-color')] = parseInt(input.value) || 0;
+            });
+
+            const foodWeight = parseFloat(document.getElementById('foodWeight').value) || 0;
+            const weightTotal = sampleEntries.reduce((a,b) => a + b.weight, 0);
+            const countTotal = sampleEntries.reduce((a,b) => a + b.count, 0);
+            const avgFinal = Math.round((weightTotal / countTotal) - foodWeight);
+
+            try {
+                await addDoc(getReportsCollection(), {
+                    staffName: staff,
+                    ownerName: document.getElementById('ownerName').value,
+                    pondCode: document.getElementById('pondCode').value,
+                    address: document.getElementById('address').value,
+                    pondYield: document.getElementById('pondYield').value,
+                    foodWeight: foodWeight,
+                    filletRatio: document.getElementById('filletRatio').value,
+                    filletColors: filletData,
+                    filletNote: document.getElementById('filletNote').value,
+                    entries: sampleEntries,
+                    avgWeight: avgFinal,
+                    createdAt: Timestamp.now()
+                });
+                
+                showToast("Lưu dữ liệu lên Cloud thành công!", "success");
+                
+                sampleEntries = [];
+                document.getElementById('foodWeight').value = '';
+                document.getElementById('filletNote').value = '';
+                document.querySelectorAll('.fillet-input').forEach(input => input.value = 0);
+                updateUI();
+                updateFilletStats();
+            } catch (e) {
+                console.error("Save error:", e);
+                showToast("Lỗi khi lưu: " + e.message, "error");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> <span class="hidden md:inline">LƯU HỆ THỐNG</span>';
+            }
+        };
+
+        window.openReportDetails = (id) => {
+            const data = cloudData.find(d => d.id === id);
+            if(!data) return;
+            currentModalReportId = id;
+            
+            let finalEntries = [];
+            if (data.entries && Array.isArray(data.entries)) {
+                finalEntries = data.entries;
+            } else if (data.samples && Array.isArray(data.samples)) {
+                finalEntries = data.samples.map(s => ({ weight: s, count: 1, avgWeight: s, type: 'single' }));
+            }
+
+            const totalS = finalEntries.reduce((a, b) => a + b.count, 0);
+            const weightTotal = finalEntries.reduce((a, b) => a + b.weight, 0);
+            const bins = calculateBins(finalEntries);
+
+            const content = document.getElementById('modalContent');
+            content.innerHTML = `
+                <!-- BÁO CÁO HEADER -->
+                <div class="flex justify-between items-start border-b-4 border-slate-900 pb-6">
+                    <div class="space-y-1">
+                        <h2 class="text-2xl font-black text-slate-900 tracking-tighter uppercase">PHIẾU KẾT QUẢ KIỂM TRA</h2>
+                        <div class="flex flex-col gap-0.5 mt-2">
+                            <p class="text-[11px] font-bold text-slate-500 uppercase">Mã số: <span class="text-blue-600">${id.substring(0,8).toUpperCase()}</span></p>
+                            <p class="text-[11px] font-bold text-slate-500 uppercase">Ngày: <span class="text-slate-800">${data.createdAt ? data.createdAt.toDate().toLocaleString('vi-VN') : '---'}</span></p>
+                            <p class="text-[11px] font-bold text-slate-500 uppercase">Người lập: <span class="text-indigo-600 font-black">${data.staffName || '---'}</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-4">
+                    <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                        <p class="text-[9px] font-black text-slate-400 uppercase mb-3 border-b border-slate-200 pb-1">Khách hàng & Ao</p>
+                        <div class="space-y-1.5">
+                            <div class="flex justify-between"><span class="text-[10px] text-slate-500 uppercase">Chủ ao:</span> <span class="text-[11px] font-black text-slate-800">${data.ownerName || '---'}</span></div>
+                            <div class="flex justify-between"><span class="text-[10px] text-slate-500 uppercase">Mã ao:</span> <span class="text-[11px] font-black text-indigo-600">${data.pondCode || '---'}</span></div>
+                            <div class="flex justify-between"><span class="text-[10px] text-slate-500 uppercase">Khu vực:</span> <span class="text-[11px] font-black text-slate-800">${data.address || '---'}</span></div>
+                        </div>
+                    </div>
+
+                    <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                        <p class="text-[9px] font-black text-slate-400 uppercase mb-3 border-b border-slate-200 pb-1">Dữ liệu lấy mẫu</p>
+                        <div class="space-y-1.5">
+                            <div class="flex justify-between"><span class="text-[10px] text-slate-500 uppercase">Sản lượng:</span> <span class="text-[11px] font-black text-slate-800">${data.pondYield || '0'} Tấn</span></div>
+                            <div class="flex justify-between"><span class="text-[10px] text-slate-500 uppercase">Số lượng:</span> <span class="text-[11px] font-black text-slate-800">${totalS} con</span></div>
+                            <div class="flex justify-between"><span class="text-[10px] text-slate-500 uppercase">Tổng KL:</span> <span class="text-[11px] font-black text-slate-800">${(weightTotal/1000).toFixed(2)} Kg</span></div>
+                        </div>
+                    </div>
+
+                    <div class="p-4 bg-indigo-50 rounded-xl border border-indigo-200">
+                        <p class="text-[9px] font-black text-indigo-400 uppercase mb-3 border-b border-indigo-200 pb-1">Đánh giá chung</p>
+                        <div class="space-y-1.5">
+                            <div class="flex justify-between">
+                                <span class="text-[10px] text-indigo-500 uppercase">Size TB:</span> 
+                                <span class="text-[11px] font-black text-blue-700">${data.avgWeight} g</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-[10px] text-indigo-500 uppercase">Khấu trừ (mồi):</span> 
+                                <span class="text-[11px] font-black text-orange-600">${data.foodWeight || 0} g</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-[10px] text-indigo-500 uppercase">Định mức fillet:</span> 
+                                <span class="text-[11px] font-black text-emerald-600">${data.filletRatio || '0.0'}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-6">
+                    <div class="space-y-3">
+                        <h4 class="text-[10px] font-black text-slate-900 uppercase flex items-center gap-2">
+                            <span class="w-1.5 h-4 bg-blue-600 rounded-sm"></span> Phân bổ Size (Tỷ trọng KL)
+                        </h4>
+                        <div class="overflow-hidden border border-slate-200 rounded-xl">
+                            <table class="w-full text-[10px]">
+                                <thead class="bg-slate-900 text-white">
+                                    <tr class="uppercase font-bold">
+                                        <th class="px-2 py-2 text-left">Dải Size</th>
+                                        <th class="px-2 py-2 text-center">Con</th>
+                                        <th class="px-2 py-2 text-right">Kg</th>
+                                        <th class="px-2 py-2 text-right">%</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    ${bins.map(b => {
+                                        const weightPct = weightTotal > 0 ? ((b.weightSum/weightTotal)*100) : 0;
+                                        return `
+                                        <tr>
+                                            <td class="px-2 py-1.5 font-bold text-slate-700">${b.label}</td>
+                                            <td class="px-2 py-1.5 text-center">${b.count}</td>
+                                            <td class="px-2 py-1.5 text-right">${(b.weightSum/1000).toFixed(2)}</td>
+                                            <td class="px-2 py-1.5 text-right font-black text-blue-600">${weightPct.toFixed(1)}%</td>
+                                        </tr>`;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <h4 class="text-[10px] font-black text-slate-900 uppercase flex items-center gap-2">
+                            <span class="w-1.5 h-4 bg-emerald-500 rounded-sm"></span> Cảm quan Fillet
+                        </h4>
+                        <div class="grid grid-cols-2 gap-2">
+                            ${renderColorCardSmall("Trắng", data.filletColors?.white, "bg-white border-slate-200")}
+                            ${renderColorCardSmall("Hồng Trắng", data.filletColors?.whitePink, "bg-pink-50 border-pink-100 text-pink-700")}
+                            ${renderColorCardSmall("Hồng", data.filletColors?.pink, "bg-red-50 border-red-100 text-red-600")}
+                            ${renderColorCardSmall("Vàng", data.filletColors?.yellow, "bg-yellow-50 border-yellow-100 text-yellow-700")}
+                        </div>
+                        <div class="bg-slate-50 border border-slate-200 p-3 rounded-xl">
+                            <p class="text-[8px] font-black text-slate-400 uppercase mb-1">Ghi chú</p>
+                            <p class="text-[10px] font-medium text-slate-700 italic leading-tight">"${data.filletNote || 'Không có ghi chú.'}"</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 pt-10 text-center">
+                    <div class="flex flex-col items-center">
+                        <p class="text-[9px] font-black text-slate-400 uppercase">Người lập phiếu</p>
+                        <div class="h-12"></div>
+                        <p class="text-[11px] font-black text-slate-800">${data.staffName || '---'}</p>
+                    </div>
+                    <div class="flex flex-col items-center">
+                        <p class="text-[9px] font-black text-slate-400 uppercase">Trưởng bộ phận QC</p>
+                        <div class="h-12"></div>
+                        <p class="text-[11px] font-black text-slate-800">................................</p>
+                    </div>
+                </div>
+            `;
+            document.getElementById('reportModal').classList.remove('hidden');
+        };
+
+        const renderColorCardSmall = (label, val, style) => {
+            return `
+                <div class="px-3 py-2 rounded-lg border shadow-sm ${style}">
+                    <p class="text-[8px] font-black uppercase opacity-70 mb-0.5">${label}</p>
+                    <p class="text-sm font-black">${val || 0} <span class="text-[8px] opacity-60 uppercase font-normal">miếng</span></p>
+                </div>
+            `;
+        };
+
+        window.closeModal = () => document.getElementById('reportModal').classList.add('hidden');
+
+        window.loadReportFromModal = () => {
+            const data = cloudData.find(d => d.id === currentModalReportId);
+            if(data) {
+                // Tự động nhận User đang login
+                document.getElementById('staffName').value = appCurrentUser?.fullName || appCurrentUser?.username || data.staffName || '';
+                document.getElementById('ownerName').value = data.ownerName || '';
+                document.getElementById('pondCode').value = data.pondCode || '';
+                document.getElementById('address').value = data.address || '';
+                document.getElementById('pondYield').value = data.pondYield || '';
+                document.getElementById('foodWeight').value = data.foodWeight || '';
+                document.getElementById('filletRatio').value = data.filletRatio || '';
+                document.getElementById('filletNote').value = data.filletNote || '';
+                
+                if(data.filletColors) {
+                    document.querySelector('[data-color="white"]').value = data.filletColors.white || 0;
+                    document.querySelector('[data-color="whitePink"]').value = data.filletColors.whitePink || 0;
+                    document.querySelector('[data-color="pink"]').value = data.filletColors.pink || 0;
+                    document.querySelector('[data-color="yellow"]').value = data.filletColors.yellow || 0;
+                }
+                
+                let finalEntries = [];
+                if (data.entries && Array.isArray(data.entries)) {
+                    finalEntries = data.entries;
+                } else if (data.samples && Array.isArray(data.samples)) {
+                    finalEntries = data.samples.map(s => ({ weight: s, count: 1, avgWeight: s, type: 'single' }));
+                }
+
+                sampleEntries = [...finalEntries];
+                updateUI();
+                updateFilletStats();
+                closeModal();
+            }
+        };
+
+        window.exportToExcel = () => {
+            if (sampleEntries.length === 0) return showToast("Không có dữ liệu để xuất!", "error");
+            try {
+                const wb = XLSX.utils.book_new();
+                const dataRows = [
+                    ["BÁO CÁO KIỂM SIZE CÁ"],
+                    ["Nhân viên", document.getElementById('staffName').value],
+                    ["Chủ ao", document.getElementById('ownerName').value],
+                    ["Lượng mồi khấu trừ (g)", document.getElementById('foodWeight').value],
+                    ["Size TB thực tế", document.getElementById('statAvg').innerText + "g"],
+                    [],
+                    ["STT", "Chế độ nhập", "Số con", "Khối lượng tổng (g)", "Size TB (g)"]
+                ];
+                sampleEntries.forEach((e, idx) => {
+                    dataRows.push([
+                        idx + 1, 
+                        e.type === 'single' ? "Nhập lẻ" : "Nhập nhanh",
+                        e.count,
+                        e.weight,
+                        Math.round(e.avgWeight)
+                    ]);
+                });
+                const ws = XLSX.utils.aoa_to_sheet(dataRows);
+                XLSX.utils.book_append_sheet(wb, ws, "Báo cáo");
+                XLSX.writeFile(wb, `BaoCao_${document.getElementById('pondCode').value || 'QC'}.xlsx`);
+                
+                showToast("Xuất file Excel thành công!", "success");
+            } catch (error) {
+                console.error(error);
+                showToast("Lỗi khi xuất file Excel!", "error");
+            }
+        };
+
+        document.getElementById('weightInput').addEventListener('keypress', (e) => { 
+            if (e.key === 'Enter') addSample(); 
+        });
+        
+        updateUI();
+    </script>
+</body>
+</html>
